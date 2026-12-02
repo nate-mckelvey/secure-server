@@ -1,0 +1,594 @@
+name: Deploy Production
+
+# =====================================================================
+# Production deploy to the client's Cloudways app. CLIENT-AGNOSTIC:
+# the domain is read at run time from client.config.json (portal.domain)
+# and the server coordinates come from repo secrets — this file needs no
+# per-client edits.
+#
+# Required repo secrets (set after the Cloudways app is provisioned;
+# set them via scripts/ops/set-deploy-secrets.sh — stdin-piped, never
+# --body, which MSYS path-mangles values like /home/master/...):
+#   CLOUDWAYS_HOST      — server public IP
+#   CLOUDWAYS_USER      — SSH master user for the server
+#   CLOUDWAYS_APP_PATH  — /home/master/applications/<app-slug>/public_html
+#   CLOUDWAYS_SSH_KEY   — private key added to the master user in the panel
+#   SENTRY_* (optional) — release tagging + source-map upload
+#
+# Triggers:
+#   - Auto: when CI succeeds on a push to main (workflow_run) — but only
+#     once CLOUDWAYS_HOST is set; before provisioning the workflow
+#     no-ops green instead of red-badging every push.
+#   - Manual: workflow_dispatch (emergency / rollback)
+#
+# Pipeline:
+#   preflight  → verify CI green for the SHA + deploy secrets present
+#   build      → pnpm install + pnpm build (Next.js standalone)
+#   migrate    → drizzle migrations against prod (gated on schema presence)
+#   deploy     → rsync + pnpm install --prod + pm2 reload (nvm-sourced)
+#   smoke      → curl /api/health on the box (127.0.0.1:3000) via SSH
+#   release    → Sentry release tagging (gated on SENTRY_AUTH_TOKEN)
+#
+# This workflow only touches CLOUDWAYS_APP_PATH (the portal's app dir)
+# and the client-* PM2 processes, so it is safe on a server that hosts
+# other apps. Take a full-server backup BEFORE the first deploy — see
+# docs/deploy-runbook.md.
+# =====================================================================
+
+on:
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      skip_smoke_test:
+        description: 'Skip smoke test (DANGEROUS — only for emergency rollback)'
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false # never cancel an in-flight deploy
+
+env:
+  NODE_VERSION: 20.18.0
+  PNPM_VERSION: 9.12.0
+  DEPLOY_HOST: ${{ secrets.CLOUDWAYS_HOST }}
+  DEPLOY_USER: ${{ secrets.CLOUDWAYS_USER }}
+  DEPLOY_PATH: ${{ secrets.CLOUDWAYS_APP_PATH }}
+  # Smoke + gitSha-verify probe the app on the box (127.0.0.1:3000) over
+  # the deploy SSH session — inherited hardening from the upstream
+  # pipeline, whose public edge 415'd GitHub-runner datacenter IPs.
+  # Probing localhost also asserts the exact process we just reloaded.
+  # The public domain (reference/environment URL) comes from
+  # client.config.json via the preflight job's `domain` output.
+
+jobs:
+  # --------------------------------------------------------------------
+  # Gate: only auto-deploy when triggering CI run was successful.
+  # Manual workflow_dispatch always proceeds.
+  # --------------------------------------------------------------------
+  preflight:
+    name: Preflight
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 2
+    outputs:
+      sha: ${{ steps.resolve-sha.outputs.sha }}
+      provisioned: ${{ steps.gate.outputs.provisioned }}
+      domain: ${{ steps.client-config.outputs.domain }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: client-config
+        name: Read client domain from client.config.json
+        run: |
+          domain=$(node -p "require('./client.config.json').portal.domain")
+          if [ -z "$domain" ] || [ "$domain" = "undefined" ]; then
+            echo "::error::client.config.json portal.domain is not set"
+            exit 1
+          fi
+          echo "domain=$domain" >> $GITHUB_OUTPUT
+          echo "Client domain: $domain"
+
+      - id: resolve-sha
+        name: Resolve SHA
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            sha="${{ github.event.workflow_run.head_sha }}"
+          else
+            sha="${{ github.sha }}"
+          fi
+          echo "sha=$sha" >> $GITHUB_OUTPUT
+          echo "Deploying SHA $sha"
+
+      # Until the Cloudways app exists and its secrets are configured,
+      # auto-triggered runs no-op green rather than failing every push
+      # to main. `secrets.X` is not allowed in job-level `if:`, so the
+      # presence check is mirrored through a step env + job output.
+      - id: gate
+        name: Check deploy secrets present
+        env:
+          HOST_PRESENT: ${{ secrets.CLOUDWAYS_HOST && 'yes' || 'no' }}
+        run: |
+          echo "provisioned=$HOST_PRESENT" >> $GITHUB_OUTPUT
+          if [ "$HOST_PRESENT" = "no" ]; then
+            echo "::notice::CLOUDWAYS_HOST secret not set — Client app not provisioned yet; deploy will be skipped (green no-op)."
+          fi
+
+  deploy:
+    name: Deploy to Production
+    needs: preflight
+    if: needs.preflight.outputs.provisioned == 'yes'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    environment:
+      name: production
+      url: https://${{ needs.preflight.outputs.domain }}
+    env:
+      GIT_SHA: ${{ needs.preflight.outputs.sha }}
+      # `secrets.X` is NOT allowed inside step `if:` expressions, so we
+      # mirror "is the secret present" into env at the job level. Steps
+      # then check `env.X_PRESENT == 'yes'`.
+      SENTRY_AUTH_TOKEN_PRESENT: ${{ secrets.SENTRY_AUTH_TOKEN && 'yes' || 'no' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.preflight.outputs.sha }}
+          # Full history so Sentry CLI's "tag release" step can resolve the
+          # previous release SHA. Default fetch-depth=1 makes
+          # `sentry-cli releases new` fail with "Could not find the SHA of
+          # the previous release in the git history."
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+        env:
+          NODE_ENV: production
+          # Default Node 64-bit heap cap is ~2GB; S160 deploy OOM'd during
+          # apps/web `next build` Sentry source-map upload step at 1896MB →
+          # 1879MB compact → OOM. Bumping to 4GB gives headroom for the
+          # accumulating Next.js route count without forcing a runner upgrade.
+          # ubuntu-latest GitHub Actions runner has 7GB RAM — 4GB heap fits.
+          NODE_OPTIONS: --max-old-space-size=4096
+          NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}
+          # Turnstile site key is baked into the client bundle at build time
+          # (components/Turnstile.tsx reads it in the browser). Empty until the
+          # repo secret is set - forms stay in pre-keys mode, same as before.
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ secrets.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+          NEXT_PUBLIC_SENTRY_ENVIRONMENT: production
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+
+      # ----------------------------------------------------------------
+      # Next.js standalone deliberately does NOT copy public/ or
+      # .next/static/ into the standalone tree (assumes a CDN). Copy
+      # them in so the standalone server can serve assets when no CDN
+      # is in front of it. Monorepo path: nested apps/web/ inside
+      # standalone.
+      # ----------------------------------------------------------------
+      - name: Copy static assets into standalone tree
+        run: |
+          if [ -d apps/web/public ]; then
+            mkdir -p apps/web/.next/standalone/apps/web/public
+            cp -r apps/web/public/. apps/web/.next/standalone/apps/web/public/
+          fi
+          mkdir -p apps/web/.next/standalone/apps/web/.next/static
+          cp -r apps/web/.next/static/. apps/web/.next/standalone/apps/web/.next/static/
+
+      # ----------------------------------------------------------------
+      # NOTE (S169): the prior "Remove _not-found prerender from standalone
+      # tree" step (added at S165 hotfix #3) has been removed. It is no
+      # longer needed because:
+      #   1. The architectural fix landed at S166 — `.htaccess` ships
+      #      `DirectoryIndex disabled`, so Apache's mod_dir no longer
+      #      synthesizes `/index.<ext>` subrequests for bare `/` BEFORE
+      #      mod_rewrite reverse-proxies to Node. See
+      #      docs/runbooks.
+      #   2. The route-level fix landed at S169 — `app/not-found.tsx` now
+      #      exports `dynamic = 'force-dynamic'`, so `next build` no
+      #      longer emits `_not-found.html` into the standalone tree at
+      #      all. The file the rm step targeted simply isn't produced now.
+      # Belt + suspenders. The rm step would have been a no-op going
+      # forward; removed to keep the deploy pipeline minimal.
+      # ----------------------------------------------------------------
+      # Stamp the deploy SHA into the standalone tree so /api/health can
+      # report it at request time. PM2 sets cwd to
+      # `apps/web/.next/standalone`, so the route reads `.git-sha`
+      # from process.cwd() with a soft-fail to env.GIT_SHA / 'unknown'.
+      # ----------------------------------------------------------------
+      - name: Stamp GIT_SHA into standalone tree
+        run: |
+          echo "${{ needs.preflight.outputs.sha }}" > apps/web/.next/standalone/.git-sha
+
+      # ----------------------------------------------------------------
+      # DB migrations (drizzle) — actually run remotely as part of the SSH
+      # block below, AFTER rsync but BEFORE pm2 reload. The CI runner has
+      # no DB access (Cloudways MySQL is firewalled to the app server's
+      # 127.0.0.1) and DATABASE_URL only exists in private_html/.env.production.
+      # The line below is a "presence flag" that the SSH block reads to
+      # decide whether to invoke pnpm db:migrate or skip it.
+      # ----------------------------------------------------------------
+      - name: Compute MIGRATE_PRESENT flag
+        id: migrate-flag
+        run: |
+          if [ -n "$(ls -A packages/db/drizzle/*.sql 2>/dev/null)" ]; then
+            echo "present=yes" >> $GITHUB_OUTPUT
+          else
+            echo "present=no" >> $GITHUB_OUTPUT
+          fi
+
+      # ----------------------------------------------------------------
+      # Seeds (P0-28+) run remotely after migrate. Same SSH-block-only
+      # pattern as migrate; seed.ts opens its own connection and reads
+      # DATABASE_URL from private_html/.env.production. Seeds are
+      # idempotent (INSERT ... ON DUPLICATE KEY UPDATE) so re-running on
+      # every deploy is safe.
+      # ----------------------------------------------------------------
+      - name: Compute SEED_PRESENT flag
+        id: seed-flag
+        run: |
+          if [ -f packages/db/seed.ts ] && [ -n "$(ls -A packages/db/seed/*.ts 2>/dev/null)" ]; then
+            echo "present=yes" >> $GITHUB_OUTPUT
+          else
+            echo "present=no" >> $GITHUB_OUTPUT
+          fi
+
+      - name: SSH key setup
+        # ssh-keyscan intermittently fails on transient network blips
+        # (observed S228 + twice on 2026-06-10); retry up to 3 times.
+        # It can also exit 0 with empty output, which would only surface
+        # later as an rsync host-verification failure, so require a
+        # non-empty scan before appending to known_hosts.
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.CLOUDWAYS_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          for attempt in 1 2 3; do
+            if ssh-keyscan -H "$DEPLOY_HOST" > /tmp/keyscan 2>/dev/null && [ -s /tmp/keyscan ]; then
+              cat /tmp/keyscan >> ~/.ssh/known_hosts
+              exit 0
+            fi
+            echo "ssh-keyscan attempt $attempt failed; retrying in 5s..."
+            sleep 5
+          done
+          echo "ssh-keyscan failed after 3 attempts" >&2
+          exit 1
+
+      - name: Rsync build artifacts
+        # The destination dir is owned by the Cloudways APP user (the
+        # per-app system user), not by the server master user we SSH as.
+        # Group write is set so we can put files inside, but only the
+        # owner can update the directory's mtime / perms / uid / gid.
+        # --omit-dir-times + --no-owner + --no-group avoid those
+        # harmless-but-fatal errors.
+        run: |
+          rsync -az --delete \
+            --omit-dir-times \
+            --no-owner --no-group --no-perms \
+            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes" \
+            --exclude='.env' \
+            --exclude='.env.local' \
+            --exclude='node_modules' \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='coverage' \
+            --exclude='*.log' \
+            ./ "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
+
+      # ----------------------------------------------------------------
+      # Remote install + reload. Cloudways system Node is 20.5.1; we
+      # use nvm-installed 20.18.0 under ~/.nvm. Non-interactive ssh
+      # does NOT source ~/.profile, so each remote command must source
+      # nvm.sh explicitly.
+      # ----------------------------------------------------------------
+      - name: Install production deps, run migrations, run seeds, reload PM2
+        env:
+          REMOTE_GIT_SHA: ${{ needs.preflight.outputs.sha }}
+          MIGRATE_PRESENT: ${{ steps.migrate-flag.outputs.present }}
+          SEED_PRESENT: ${{ steps.seed-flag.outputs.present }}
+        run: |
+          ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" bash <<EOF
+            set -e
+            export NVM_DIR="\$(readlink -f "\$HOME")/.nvm"
+            . "\$NVM_DIR/nvm.sh"
+            corepack enable >/dev/null 2>&1 || true
+            corepack prepare pnpm@${PNPM_VERSION} --activate
+            cd "$DEPLOY_PATH"
+            export GIT_SHA="$REMOTE_GIT_SHA"
+            pnpm install --frozen-lockfile --prod
+
+            # Load .env.production for both migrate + seed.
+            # Cloudways layout: source code rsyncs to public_html/ (cwd
+            # here); runtime env lives at ../private_html/.env.production
+            # — sibling dir, OUTSIDE the rsync target so deploys can't
+            # clobber it. Same path ecosystem.config.js reads from.
+            #
+            # ABSOLUTE path required: 'pnpm --filter @client/db run migrate'
+            # runs with cwd=packages/db, and dotenv resolves a relative
+            # DOTENV_CONFIG_PATH against cwd. \$DEPLOY_PATH is already
+            # absolute, so derive the sibling private_html from it.
+            ENV_FILE="$DEPLOY_PATH/../private_html/.env.production"
+
+            # migrate.ts + seed.ts both 'import dotenv/config', which reads
+            # DOTENV_CONFIG_PATH. Point it at the prod env file instead of
+            # bash-sourcing the file.
+            #
+            # WHY NOT 'set -a; source "\$ENV_FILE"; set +a' (S174,
+            # 2026-05-29): bash 'source' EXECUTES the file. Any value with an
+            # unquoted space — e.g. a pasted PEM "-----BEGIN PRIVATE KEY-----"
+            # for GOOGLE_WORKSPACE_SA_PRIVATE_KEY — makes 'source' word-split
+            # and try to run a token ("PRIVATE") as a command, failing the
+            # ENTIRE deploy with exit 127 ("PRIVATE: command not found"). PRs
+            # 229 + 230 silently failed to deploy this way until the value
+            # was hand-quoted on the box. dotenv PARSES (never executes) the
+            # file — identical to how the runtime app's ecosystem.config.js
+            # loads it — so an unquoted space can no longer break a deploy.
+            # dotenv still loads EVERY var in the file (not just DATABASE_URL),
+            # so this preserves the prior 'source' semantics for any var a
+            # future migrate/seed might need.
+            export DOTENV_CONFIG_PATH="\$ENV_FILE"
+
+            # Drizzle migrations (P0-25+). migrate.ts is idempotent
+            # (drizzle __drizzle_migrations ledger). Runs BEFORE pm2
+            # reload so the new app version starts with the new schema
+            # in place.
+            if [ "$MIGRATE_PRESENT" = "yes" ]; then
+              echo "Running drizzle migrations against prod"
+              if [ ! -f "\$ENV_FILE" ]; then
+                echo "ERROR: \$ENV_FILE not found — DATABASE_URL would be missing"
+                exit 2
+              fi
+              pnpm --filter @client/db run migrate
+            else
+              echo "No drizzle migrations present; skipping migrate step"
+            fi
+
+            # Seed reference / catalog data (P0-28+). seed.ts is
+            # idempotent (INSERT ... ON DUPLICATE KEY UPDATE on each
+            # table's natural unique). Runs AFTER migrate so the target
+            # tables exist, BEFORE pm2 reload so the new app version
+            # boots against fully-seeded reference data.
+            if [ "$SEED_PRESENT" = "yes" ]; then
+              echo "Running drizzle seeds against prod"
+              if [ ! -f "\$ENV_FILE" ]; then
+                echo "ERROR: \$ENV_FILE not found — DATABASE_URL would be missing"
+                exit 2
+              fi
+              # Stamp NODE_ENV=production so seed.ts's admin.seed audit_log row
+              # captures payload_json.environment='production' (the orchestrator
+              # reads process.env.NODE_ENV ?? 'development' at write time).
+              # Authoritative trace is gitSha; this just makes the audit row
+              # truthful. Path W (S28).
+              export NODE_ENV=production
+              pnpm --filter @client/db run seed
+            else
+              echo "No seed scripts present; skipping seed step"
+            fi
+
+            # 'pm2 startOrReload' (vs 'pm2 reload') ensures NEW processes
+            # added to the ecosystem (e.g. client-worker) get
+            # started on first deploy. 'pm2 reload' only touches processes
+            # already known to PM2; first-time activation of a fresh process
+            # would otherwise need a manual 'pm2 start --only NAME' on the
+            # box. startOrReload keeps zero-downtime reload semantics for
+            # known processes AND starts new ones.
+            # NOTE: do NOT use backticks in comments inside the SSH heredoc —
+            # the outer GitHub Actions runner bash interprets them as command
+            # substitution before SSH ever runs (S62 deploy footgun).
+            pm2 startOrReload ecosystem.config.js --update-env
+            pm2 save
+
+            # Verify the @reboot cron that resurrects pm2 after a server
+            # reboot is installed. Without it, the next server reboot is a
+            # full prod outage of unbounded duration. Non-fatal: a deploy that
+            # ships fine should not be blocked by a missing operational hardening
+            # step; the loud warning + non-zero exit is enough to surface drift
+            # in the deploy log. See docs/runbooks/pm2-startup-on-reboot.md.
+            if ! crontab -l 2>/dev/null | grep -qE '@reboot.*pm2 resurrect'; then
+              echo ""
+              echo "WARN: pm2 @reboot cron is NOT installed."
+              echo "WARN: After the next Cloudways droplet reboot, pm2 will NOT auto-resurrect."
+              echo "WARN: See docs/runbooks/pm2-startup-on-reboot.md section 3 to install."
+              echo ""
+            else
+              echo "OK: pm2 @reboot cron present."
+            fi
+          EOF
+
+      - name: Smoke test
+        # Probe the deployed app DIRECTLY on the box (http://127.0.0.1:3000)
+        # over the SSH session this job already established (key materialised
+        # by the "SSH key setup" step above). Inherited hardening from the
+        # upstream pipeline: its public edge 415'd probes from GitHub-runner
+        # datacenter IPs, and probing localhost also removes cache/proxy
+        # variables — we verify the EXACT client-web process we just
+        # reloaded, which is precisely what this gate exists to assert.
+        #
+        # Still has teeth: a persistent non-200 (a genuine 5xx, or the app
+        # never binding) over the whole budget still fails the deploy. Only
+        # a real HTTP 200 from the freshly-deployed app passes. The public
+        # edge's reachability for end users is a SEPARATE concern (validated
+        # by the post-deploy checklist in docs/deploy-runbook.md).
+        #
+        # Unique `?bust=` query keeps each probe URL distinct (no semantic
+        # effect on a localhost app with no cache; retained so re-pointing
+        # this probe at a proxied URL stays cache-safe).
+        #
+        # Cold-start budget: Next.js standalone server.js binds AFTER
+        # `pm2 startOrReload` returns; during that window 127.0.0.1:3000
+        # refuses the connection (curl code 000) until the new process is
+        # listening. Cold-start grows with route/module count (upstream
+        # once outgrew a 50s budget), so a generous warm-up + a ~3.5-min
+        # retry budget that tolerates the boot-window transient
+        # (000/502/503/504) is kept.
+        if: ${{ inputs.skip_smoke_test != true }}
+        run: |
+          # Probe the app on the box via the deploy SSH key. PORT 3000 is
+          # the client-web PORT in ecosystem.config.js.
+          PROBE_URL_BASE="http://127.0.0.1:3000/api/health"
+          # Boot-window grace: let pm2-reloaded server.js start binding before
+          # the first probe so we don't burn an attempt on a guaranteed miss.
+          echo "Warm-up: waiting 20s for standalone cold-start before first probe..."
+          sleep 20
+          # 28 attempts × 7s ≈ 196s of probing (+20s warm-up ≈ 3.6 min total),
+          # well within the deploy job's 25-min timeout. cancel-in-progress is
+          # false so a queued deploy waits rather than being cancelled.
+          attempts=28
+          last_code=""
+          for i in $(seq 1 "$attempts"); do
+            # Build the cache-bust URL on the runner (date expands here), then
+            # run curl ON the box. Single-quote the URL inside the remote
+            # command so the box receives it verbatim.
+            probe_url="${PROBE_URL_BASE}?bust=$(date +%s)-${i}"
+            code=$(ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" \
+              "curl -sS -o /dev/null -w '%{http_code}' '${probe_url}'" 2>/dev/null || echo "000")
+            last_code="$code"
+            if [ "$code" = "200" ]; then
+              echo "Smoke test passed on attempt $i/$attempts (HTTP 200 from app on 127.0.0.1:3000)"
+              exit 0
+            fi
+            case "$code" in
+              000|502|503|504)
+                echo "Attempt $i/$attempts: HTTP $code — boot-window transient (app not yet bound), retrying"
+                ;;
+              *)
+                echo "Attempt $i/$attempts: HTTP $code — not yet healthy, retrying"
+                ;;
+            esac
+            sleep 7
+          done
+          echo ""
+          echo "Smoke test FAILED after $attempts attempts over ~3.6 min (last HTTP $last_code)."
+          echo "The deployed client-web app on 127.0.0.1:3000 never returned 200 within the cold-start budget."
+          echo "Triage: SSH to prod, run 'pm2 status' + curl http://127.0.0.1:3000/api/health directly."
+          echo "A persistent non-200 here = app/boot failure (the edge-side 415 can no longer reach this probe)."
+          exit 1
+
+      # ----------------------------------------------------------------
+      # Verify prod gitSha matches the SHA we just deployed (S109).
+      #
+      # The Smoke test above only verifies prod returns 200 — it does NOT
+      # verify that prod is running the just-deployed code. Closes the
+      # PROD-DEPLOY-FAILURE-MASKS-CODE-NOT-SHIPPED FOOTGUN codified at
+      # S108: at S108 we discovered that S105 + S106 + S107 deploys had
+      # all silently failed for ~3 sessions (migration 0032's ER_TOO_LONG_KEY
+      # rolled back; rsync had succeeded but pm2 didn't reload to anything
+      # new because the migrate step had bailed first), yet the smoke test
+      # passed each time (the OLD code was healthy on /api/health). Green
+      # CI on main does NOT mean prod reflects main; this step is the only
+      # in-workflow assertion of that invariant.
+      #
+      # Failure mode: workflow fails (exit 1). The deploy is left as-is for
+      # operator triage — no automatic rollback. Recovery path:
+      #   1. Read the run logs for the failing step + the preceding migrate
+      #      / rsync / pm2 reload steps.
+      #   2. SSH to prod, inspect `/api/health` directly + `pm2 status`.
+      #   3. Most-likely causes:
+      #      - migrate step failed (transaction rolled back; ledger stuck)
+      #      - rsync succeeded but ecosystem.config.js cwd is stale
+      #      - PM2 reload didn't pick up new build (rare; requires explicit
+      #        `pm2 delete && pm2 start && pm2 save` per STALE-CACHE-AT-PM2-
+      #        RELOAD FOOTGUN at S106).
+      #
+      # Step shape: 5 retries × 10s sleep = ≤50s worst case (well under the
+      # 90s ceiling implied by the deploy-production concurrency group;
+      # next queued deploy isn't blocked by an excessive retry loop).
+      #
+      # Probes the app on the box (http://127.0.0.1:3000) over the deploy
+      # SSH session, mirroring the Smoke test step (see its comment for
+      # why localhost, not the public URL). Probing localhost also removes
+      # Varnish-cache staleness, so the gitSha converges cleanly with no
+      # risk of a cached old-SHA body. A zero-downtime `pm2 startOrReload` may briefly serve the OLD
+      # process on 3000, so the retry loop waits for convergence.
+      # ----------------------------------------------------------------
+      - name: Verify prod gitSha matches deployed SHA
+        if: ${{ inputs.skip_smoke_test != true }}
+        run: |
+          for i in 1 2 3 4 5; do
+            sleep 10
+            probe_url="http://127.0.0.1:3000/api/health?bust=$(date +%s)-${i}"
+            response=$(ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" \
+              "curl -fsS '${probe_url}'" 2>/dev/null || true)
+            if [ -z "$response" ]; then
+              echo "Attempt $i: /api/health returned no body — retrying"
+              continue
+            fi
+            actual_sha=$(echo "$response" | jq -r '.gitSha // empty')
+            if [ -z "$actual_sha" ] || [ "$actual_sha" = "unknown" ]; then
+              echo "Attempt $i: /api/health returned no gitSha (got: '$actual_sha') — retrying"
+              continue
+            fi
+            if [ "$actual_sha" = "$GIT_SHA" ]; then
+              echo "Verification passed on attempt $i: prod gitSha = $actual_sha = deployed SHA"
+              exit 0
+            fi
+            echo "Attempt $i: prod gitSha ($actual_sha) != deployed ($GIT_SHA) — retrying"
+          done
+          echo ""
+          echo "FAIL: prod gitSha never converged to $GIT_SHA after 5 attempts"
+          echo "The deploy step reported success but prod did not advance to the new code."
+          echo "Likely root causes: migrate-step failure (transaction rolled back);"
+          echo "rsync OK but pm2 reload didn't pick up new build; ecosystem.config.js cwd stale."
+          echo "Triage: SSH to prod, run 'pm2 status' + curl /api/health directly."
+          exit 1
+
+      # ----------------------------------------------------------------
+      # R5 — auto-sync + attach the portal's MCP tools to the orchestrator
+      # after a successful deploy, so a newly shipped tool is live for the
+      # agent without a manual step. Gated on the DEVJOCK_BEARER_TOKEN repo
+      # secret. HONEST LIMITATION: DevJock bearers are short-lived
+      # managed-auth JWTs (~24h) — a static repo secret WILL go stale
+      # unless an org process refreshes it. So this step:
+      #   - skips with a notice when the secret is absent,
+      #   - warns (never fails the deploy) when the sync itself fails —
+      #     an expired bearer must not turn a good deploy red.
+      # The manual fallback stays canonical:
+      #   node scripts/devjock/sync-mcp-tools.mjs --attach
+      # (see docs/devjock-orchestrator.md for minting a fresh bearer).
+      # ----------------------------------------------------------------
+      - name: Sync + attach DevJock MCP tools (best-effort)
+        if: success()
+        env:
+          DEVJOCK_BEARER_TOKEN: ${{ secrets.DEVJOCK_BEARER_TOKEN }}
+          DEVJOCK_TOKEN_PRESENT: ${{ secrets.DEVJOCK_BEARER_TOKEN && 'yes' || 'no' }}
+        run: |
+          if [ "$DEVJOCK_TOKEN_PRESENT" != "yes" ]; then
+            echo "::notice::DEVJOCK_BEARER_TOKEN secret not set — skipping MCP tool sync/attach. Run 'node scripts/devjock/sync-mcp-tools.mjs --attach' manually (docs/devjock-orchestrator.md)."
+            exit 0
+          fi
+          if node scripts/devjock/sync-mcp-tools.mjs --attach; then
+            echo "DevJock MCP tools synced + attached to the orchestrator."
+          else
+            echo "::warning::DevJock MCP tool sync/attach FAILED (most likely an expired bearer — DevJock bearers are short-lived JWTs). The deploy itself is fine. Re-run manually: node scripts/devjock/sync-mcp-tools.mjs --attach"
+          fi
+
+      - name: Tag release in Sentry
+        if: success() && env.SENTRY_AUTH_TOKEN_PRESENT == 'yes'
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
+        run: |
+          curl -sL https://sentry.io/get-cli/ | bash
+          sentry-cli releases new "$RELEASE_SHA"
+          sentry-cli releases set-commits "$RELEASE_SHA" --auto
+          sentry-cli releases finalize "$RELEASE_SHA"
+          sentry-cli releases deploys "$RELEASE_SHA" new -e production

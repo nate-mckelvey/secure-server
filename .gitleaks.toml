@@ -1,0 +1,35 @@
+# gitleaks config for Secure Server — see https://github.com/gitleaks/gitleaks#configuration
+#
+# Strategy: extend the default ruleset (which catches Stripe sk/pk/whsec, AWS keys,
+# GitHub tokens, Google API keys, JWT-shaped tokens, generic high-entropy strings,
+# etc.) and allowlist the few legitimate paths where keyed-shape strings appear:
+#   - .env.example: only contains empty placeholders, but path-allowlist for safety
+#   - secret-rotation.md: documentation only, but contains example shapes (whsec_, sk_*, etc.)
+#
+# DO NOT add per-secret regex allowlists — that defeats the point. If gitleaks
+# trips on a real string in source code, the fix is to remove that string from
+# source, not to allowlist it.
+
+title = "secure-server gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Paths that legitimately contain key-shaped strings or placeholders"
+paths = [
+  '''(.+/)?\.env\.example$''',
+  '''(.+/)?\.env\.example\..+$''',
+  '''docs/runbooks/secret-rotation\.md$''',
+  '''pnpm-lock\.yaml$''',
+  '''package-lock\.json$''',
+]
+
+# Stop matches that are obvious documentation examples — these are non-functional
+# strings used only in code comments / error messages explaining secret shape.
+regexes = [
+  # The literal "whsec_" prefix in route comments / error messages
+  '''(whsec_xxx|whsec_<[^>]+>|whsec_\.\.\.\.)''',
+  # The literal "sk_live_" / "sk_test_" prefix in route comments
+  '''(sk_(live|test)_xxx|sk_(live|test)_<[^>]+>|sk_(live|test)_\.\.\.\.)''',
+]

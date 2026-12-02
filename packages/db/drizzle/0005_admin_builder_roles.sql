@@ -1,0 +1,21 @@
+-- 0005_admin_builder_roles.sql
+--
+-- Access model (v4 review, Phase B) — add the 'admin' and 'builder' roles to
+-- users.role.
+--
+--   founder  — owner: everything, including users, keys and settings
+--   admin    — every workflow + data streams + chat
+--   builder  — every workflow + data streams + chat (the 2-5 people who
+--              build workflows; builder MCP access lands later)
+--   operator / client_user — members: only the workflows tagged with their
+--              department (users.user_type_id), no data streams, no chat
+--
+-- Both values are appended at the END of the enum: MySQL stores enum values
+-- by ordinal, so an append is a metadata-only ALTER that never remaps
+-- existing rows (same shape as 0004). NOT NULL DEFAULT 'client_user' is
+-- restated verbatim — MODIFY COLUMN replaces the full column definition.
+--
+-- Idempotency: re-applying MODIFY COLUMN with an identical definition is a
+-- no-op; safe regardless of __drizzle_migrations bookkeeping.
+
+ALTER TABLE `users` MODIFY COLUMN `role` enum('founder','pm','dev','creative','ad_specialist','client_user','operator','admin','builder') NOT NULL DEFAULT 'client_user';

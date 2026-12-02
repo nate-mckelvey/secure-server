@@ -1,0 +1,72 @@
+/*
+ * Secure Server — global stylesheet (P0-11(b) / P0-16).
+ *
+ * Tailwind v4 + design tokens. Tokens are defined as CSS custom properties
+ * inside @theme so Tailwind generates utilities (bg-*, text-*, border-*)
+ * that consume them directly.
+ *
+ * Token palette is deliberately neutral with a single brand-accent slot
+ * (--color-primary). You can re-skin the entire app by editing this file —
+ * design-system primitives in @client/ui resolve everything via these
+ * variables.
+ *
+ * Dark mode is intentionally out of scope for P0-16; the variables are
+ * structured so that adding a `.dark` block later requires only overriding
+ * tokens, not rewriting components.
+ */
+
+@import 'tailwindcss';
+
+/* Workspace-package source paths Tailwind needs to scan beyond the default
+   project tree. The apps/web/app and apps/web/components trees are picked up
+   automatically. */
+@source "../../../packages/ui/src/**/*.{ts,tsx}";
+
+@theme {
+  /* Surface */
+  --color-background: #ffffff;
+  --color-foreground: #0a0a0a;
+  --color-card: #ffffff;
+  --color-card-foreground: #0a0a0a;
+
+  /* Primary action — modern indigo. Easy to re-skin. */
+  --color-primary: #4f46e5;
+  --color-primary-foreground: #ffffff;
+
+  /* Secondary action — neutral surface */
+  --color-secondary: #ffffff;
+  --color-secondary-foreground: #0a0a0a;
+
+  /* Muted backgrounds + secondary text */
+  --color-muted: #f5f5f5;
+  --color-muted-foreground: #737373;
+
+  /* Borders + focus ring */
+  --color-border: #e5e5e5;
+  --color-ring: #4f46e5;
+
+  /* Destructive */
+  --color-destructive: #dc2626;
+  --color-destructive-foreground: #ffffff;
+
+  /* Sans stack — wires Inter via next/font, falls back to system. */
+  --font-sans:
+    var(--font-inter), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    Roboto, sans-serif;
+}
+
+/* Base resets — Tailwind v4 ships its own preflight, but we also want the
+   body to consume our tokens by default. */
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+  }
+}

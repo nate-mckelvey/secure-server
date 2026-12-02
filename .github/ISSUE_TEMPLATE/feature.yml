@@ -1,0 +1,34 @@
+name: Feature request
+description: Something the portal should do that it doesn't yet
+title: '[Feature] '
+labels: ['feature']
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What should it do?
+      description: Plain language — describe the outcome, not the implementation.
+      placeholder: 'As an admin, I want to ... so that ...'
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where in the portal?
+      description: Which page/section, or "new page". A screenshot of the nearby UI helps.
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Chassis or client-specific?
+      description: Would every client portal want this, or just this one? Pick "not sure" freely — the maintainer routes it.
+      options:
+        - Not sure
+        - Chassis (template-first)
+        - Client-specific
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else?
+      description: Deadlines, related issues, who asked for it. Never paste secrets or credentials here.

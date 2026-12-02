@@ -1,0 +1,82 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build artifacts
+dist/
+build/
+.next/
+out/
+*.tsbuildinfo
+
+# Test output
+coverage/
+.vitest/
+playwright-report/
+test-results/
+# Per-run e2e database URL, AUTH_SECRET, test passwords and saved sessions.
+e2e/.auth/
+
+# Env files (NEVER commit)
+.env
+.env.local
+.env.*.local
+.env.production
+.env.staging
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json.example
+.idea/
+*.swp
+*.swo
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+logs/
+pm2.log
+
+# PM2 runtime
+.pm2/
+
+# Claude Code session metadata (worktrees, transcripts, scratch state).
+# Per-session and machine-local; never committed.
+.claude/
+
+# Ephemeral per-session commit / PR body heredoc helpers (PowerShell
+# heredoc footgun workaround — write to file, pass with -F / --body-file).
+.commit-msg-*.txt
+.pr-body-*.txt
+
+# Per-session local working dir for one-off DevJock recon / push scripts.
+# Files here are uploaded to the server on prod and never shipped.
+.tmp-s*/
+
+# Per-session one-off DevJock recon scripts. Never shipped (committed to local
+# branches only when useful for future-self reference; usually deleted at session
+# close). Pattern matches the .tmp-s*/ convention but specifically for the
+# scripts/recon/ subdir used by the DevJock agent-edit gate.
+scripts/recon/
+
+# Generated
+packages/db/scoped-tables.json.bak
+packages/db/drizzle/meta/_journal.json.lock
+
+# Local certs / secrets accidentally created
+*.pem
+*.key
+*.crt
+
+# Sentry sourcemap upload artifacts
+.sentryclirc
+
+# Machine-local pnpm config (e.g. virtual-store-dir MAX_PATH workaround on Windows)
+.npmrc

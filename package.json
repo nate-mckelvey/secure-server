@@ -1,0 +1,64 @@
+{
+  "name": "client-portal",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Secure Server — a self-hosted, security-hardened business portal",
+  "engines": {
+    "node": ">=20.11.0",
+    "pnpm": ">=9.0.0"
+  },
+  "packageManager": "pnpm@9.12.0",
+  "scripts": {
+    "build": "pnpm -r --parallel run build",
+    "dev": "pnpm --filter @client/web dev",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "pnpm -r --parallel run typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:e2e": "pnpm --filter @client/db exec tsx e2e-provision.ts && playwright test",
+    "verify:pre-pr": "tsx scripts/verify/pre-pr.mts",
+    "verify:integration": "tsx scripts/verify/integration.mts",
+    "verify:migration": "tsx scripts/verify/migration-rehearsal.mts",
+    "verify:prod": "tsx scripts/verify/prod-smoke.mts",
+    "verify:deploy": "tsx scripts/verify/watch-deploy.mts",
+    "db:up": "docker compose up -d mysql",
+    "db:down": "docker compose down",
+    "db:reset": "docker compose down -v && docker compose up -d mysql",
+    "db:logs": "docker compose logs -f mysql",
+    "db:generate": "pnpm --filter @client/db run generate",
+    "db:migrate": "pnpm --filter @client/db run migrate",
+    "db:seed": "pnpm --filter @client/db run seed",
+    "db:reset:schema": "pnpm --filter @client/db run reset",
+    "db:scoped-tables": "pnpm --filter @client/db run build-scoped-tables",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md}\"",
+    "prepare": "husky || true"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "@playwright/test": "^1.64.1",
+    "@types/node": "^20.14.0",
+    "@typescript-eslint/eslint-plugin": "^8.0.0",
+    "@typescript-eslint/parser": "^8.0.0",
+    "eslint": "^9.0.0",
+    "eslint-config-prettier": "^9.1.0",
+    "eslint-plugin-bobos": "workspace:*",
+    "globals": "^15.9.0",
+    "husky": "^9.1.0",
+    "lint-staged": "^15.2.0",
+    "prettier": "^3.3.0",
+    "tsx": "^4.16.0",
+    "typescript": "^5.5.0",
+    "vitest": "^2.0.0"
+  },
+  "lint-staged": {
+    "*.{ts,tsx}": [
+      "eslint --fix --max-warnings 0 --no-warn-ignored",
+      "prettier --write"
+    ],
+    "*.{json,md}": [
+      "prettier --write"
+    ]
+  }
+}

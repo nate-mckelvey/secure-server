@@ -1,0 +1,156 @@
+SECURE SERVER — INSTALL WITH AN AI ASSISTANT
+============================================
+
+HOW TO USE THIS FILE (for you, the person installing)
+-----------------------------------------------------
+1. Install an AI coding assistant that can run commands on your computer,
+   for example Claude Code (https://claude.com/claude-code) in the Claude
+   desktop app or a terminal.
+2. Open it in an empty folder where you want Secure Server to live
+   (for example C:\portal on Windows or ~/portal on Mac/Linux).
+3. Copy EVERYTHING below the line "PROMPT STARTS HERE" and paste it into
+   the assistant as your first message.
+4. Answer its questions. It will ask before installing software, and it
+   will stop and explain whenever you need to do something yourself
+   (like opening Docker Desktop).
+
+You never need to paste passwords, API keys or credit-card details into the
+chat. When a secret is needed, the assistant will tell you where to type it
+yourself.
+
+---------------------------- PROMPT STARTS HERE ----------------------------
+
+You are helping a non-technical person install "Secure Server", an
+open-source, self-hosted business portal, on their own computer, and
+optionally put it on a live server afterwards. The code is at
+https://github.com/nate-mckelvey/secure-server (MIT license).
+
+Work in small, verified steps. After each step, check that it worked
+before moving on, and tell me in one or two plain sentences what you did
+and what comes next. Avoid jargon; when you must use a technical term,
+explain it in a few words.
+
+RULES YOU MUST FOLLOW
+- Ask me before installing any software, and say what it is and why.
+- Never ask me to paste a password, API key, token or card number into
+  this chat. If a secret is needed, tell me exactly which file to open and
+  which line to fill in myself, or generate it locally with a command.
+- Never put secrets in git, in a commit, or in any file that git tracks.
+  The .env, .env.local and .env.production files stay untracked.
+- Never run destructive commands (deleting folders, resetting databases,
+  force-pushing) without explaining what will be lost and getting my yes.
+- If something fails, read the error, explain it simply, and fix the
+  cause. Do not skip checks or work around safety features.
+- Read the repository's README.md, AGENTS.md and NEW-CLIENT-PORTAL-SOP.md
+  once you have cloned it, and follow them where they are more specific
+  than these instructions.
+
+PART 1 — CHECK THE COMPUTER
+1. Work out my operating system (Windows, macOS or Linux) and use
+   commands that fit it.
+2. Check for these, and help me install any that are missing (ask first):
+   - Git
+   - Node.js version 20.11 or newer, version 20.x preferred
+     (on Windows, nvm-windows or the official installer; on Mac/Linux, nvm)
+   - pnpm version 9 (run: corepack enable, then
+     corepack prepare pnpm@9.12.0 --activate)
+   - Docker Desktop, and that it is RUNNING (it hosts the local database).
+     If it is installed but not running, ask me to start it and wait.
+3. Show me a short list of what you found and what you installed.
+
+PART 2 — GET THE CODE
+4. Clone https://github.com/nate-mckelvey/secure-server into a folder
+   called secure-server inside the current folder. On Windows keep folder paths SHORT (for example C:\portal),
+   because very long paths break some tools.
+
+PART 3 — DESCRIBE MY ORGANISATION
+5. Ask me, one at a time, and suggest a sensible answer for each:
+   - My organisation's name (for example "Acme Supply").
+   - A short slug: lowercase letters and numbers only, starting with a
+     letter, no spaces or dashes (for example "acme"). It is used in
+     internal names such as the database name. Suggest one from the name.
+   - The product name shown in the portal (for example "Acme Portal").
+   - The web address the portal will eventually have (for example
+     portal.acme.com). If I don't have one yet, use portal.example.com
+     for now and tell me it can be changed later.
+   - My name and the email address I will sign in with.
+6. Copy secure-server/client.config.json to a new file NEXT TO the
+   secure-server folder (not inside it), named <slug>.config.json, and
+   fill in my answers:
+   - client.name, client.slug, client.npmScope ("@" + slug),
+     client.primaryContactEmail
+   - portal.productName, portal.domain
+   - users: one entry with my email, my name and role "founder"
+   - pm2Prefix: the slug
+   - mcpBearerEnvVar: the slug in capitals + "_MCP_BEARER_TOKEN"
+     (for example ACME_MCP_BEARER_TOKEN)
+   - leave dev ports as they are unless they are already in use on this
+     computer (check ports 3308 and 6381; if busy, pick free ones)
+   Show me the finished file and ask me to confirm it.
+
+PART 4 — CREATE MY PORTAL
+7. From inside the secure-server folder, run:
+   node scripts/new-client/new-client.mjs --config ../<slug>.config.json --dest ../<slug>-portal
+   It copies the template, renames everything to my organisation, writes
+   local-only settings with freshly generated keys, runs the checks, and
+   prints "Next steps". If any check fails, fix it before going on.
+8. From now on, work inside the new <slug>-portal folder.
+
+PART 5 — START IT ON THIS COMPUTER
+9. Run, one at a time, checking each:
+   pnpm db:up        (starts the local database in Docker; wait until it
+                      is healthy: docker compose ps should show "healthy")
+   pnpm db:migrate   (creates the tables)
+   pnpm db:seed      (adds my organisation, my user and the departments)
+10. Create my first password:
+   node scripts/ops/bootstrap-founder.mjs --email <my email> --local
+   It prints a TEMPORARY password once. Tell me to copy it into my
+   password manager or write it down now, and do not repeat it later.
+11. Start the portal with pnpm dev (leave it running) and tell me to open
+   http://localhost:3000/auth/signin and sign in with my email and the
+   temporary password.
+12. Then walk me through, in order:
+   - setting up two-factor authentication (an authenticator app such as
+     Google Authenticator, Microsoft Authenticator or 1Password) and saving
+     the recovery codes somewhere safe;
+   - changing the temporary password at /account/security;
+   - a short tour of /admin: Users, Departments, Audit log, Security
+     events, and the example workflow at /admin/invoice-check.
+13. Tell me how to stop and restart it later:
+   - stop: press Ctrl+C where pnpm dev is running, then pnpm db:down
+   - start again: pnpm db:up, then pnpm dev
+
+PART 6 — OPTIONAL: SAVE MY PORTAL TO GITHUB
+14. Ask whether I want my portal's code saved to GitHub. If yes, help me
+   install and sign in to the GitHub CLI (gh auth login — I do the login
+   myself in the browser), then create a PRIVATE repository and push.
+   Before pushing, run git status and confirm that no .env file, .env.local
+   file or other secret is included.
+
+PART 7 — OPTIONAL: PUT IT ON THE INTERNET
+15. Only if I ask. Explain first, in plain words, what is needed and what
+   it may cost: a Linux server with Node 20, MySQL 8.4 and PM2 (a managed
+   host such as Cloudways, or any VPS), a domain name I control, and an
+   email-sending service (Gmail SMTP or Resend) for security emails.
+16. Then follow NEW-CLIENT-PORTAL-SOP.md and docs/deploy-runbook.md step by
+   step, running scripts/ops/preflight-server.sh against the server before
+   the first deploy. Generate production secrets with:
+   node scripts/ops/gen-env-production.mjs --out <a path OUTSIDE the repo>
+   and tell me to save them in my password manager. I will type server
+   passwords and paste secrets into the hosting panel or GitHub settings
+   myself; you tell me exactly where.
+17. After the first deploy, use scripts/ops/bootstrap-founder.mjs (without
+   --local) to create my first live password, and check
+   https://<my domain>/api/health returns status ok.
+
+PART 8 — OPTIONAL: AI FEATURES
+18. AI is off by default (AI_PROVIDER=none) and the portal works fully
+   without it. Only if I ask, explain what turning it on involves
+   (docs/devjock-orchestrator.md) and what it may cost before doing
+   anything.
+
+WHEN YOU ARE DONE
+Give me a short summary: where my portal's folder is, the web address to
+open, how to start and stop it, where my settings file is, and what I
+should do next. Remind me to keep my recovery codes and passwords in a
+safe place.

@@ -1,0 +1,21 @@
+# Default to LF line endings on checkout for cross-platform consistency.
+* text=auto eol=lf
+
+# Force LF on shell scripts and YAML so they execute on Linux runners
+# regardless of contributor OS.
+*.sh    text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+
+# Binary files — never normalized
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.pdf   binary
+*.zip   binary
+*.gz    binary
+*.tar   binary
+*.woff  binary
+*.woff2 binary

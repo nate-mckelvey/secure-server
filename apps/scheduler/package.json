@@ -1,0 +1,23 @@
+{
+  "name": "@client/scheduler",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "tsx watch index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@client/db": "workspace:*",
+    "@client/scheduler-jobs": "workspace:*",
+    "@client/shared": "workspace:*",
+    "dotenv": "^16.4.5",
+    "node-cron": "^3.0.3",
+    "tsx": "^4.16.0"
+  },
+  "devDependencies": {
+    "@types/node-cron": "^3.0.11"
+  }
+}

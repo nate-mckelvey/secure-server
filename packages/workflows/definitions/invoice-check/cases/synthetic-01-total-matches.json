@@ -1,0 +1,15 @@
+{
+  "name": "synthetic-01-total-matches",
+  "source": "synthetic",
+  "recordedAt": "2026-12-02",
+  "recordedBy": "owner@example.com",
+  "note": "Two lines whose sum equals the printed total.",
+  "input": {
+    "lines": [
+      { "description": "Widget", "quantity": 3, "unitPriceCents": 1250 },
+      { "description": "Shipping", "quantity": 1, "unitPriceCents": 899 }
+    ],
+    "statedTotalCents": 4649
+  },
+  "expected": { "lineCount": 2, "computedTotalCents": 4649, "differenceCents": 0, "matches": true }
+}

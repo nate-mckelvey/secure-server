@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "target": "ES2022",
+    "paths": {
+      "@client/db": ["../../packages/db/src"],
+      "@client/db/*": ["../../packages/db/src/*"],
+      "@client/scheduler-jobs": ["../../packages/scheduler-jobs/src"],
+      "@client/scheduler-jobs/*": ["../../packages/scheduler-jobs/src/*"],
+      "@client/shared": ["../../packages/shared/src"],
+      "@client/shared/*": ["../../packages/shared/src/*"]
+    }
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}

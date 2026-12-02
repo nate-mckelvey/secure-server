@@ -1,0 +1,17 @@
+{
+  "name": "synthetic-02-overbilled",
+  "source": "synthetic",
+  "recordedAt": "2026-12-02",
+  "recordedBy": "owner@example.com",
+  "note": "The printed total is 10.00 more than the lines add up to.",
+  "input": {
+    "lines": [{ "description": "Consulting hour", "quantity": 4, "unitPriceCents": 15000 }],
+    "statedTotalCents": 61000
+  },
+  "expected": {
+    "lineCount": 1,
+    "computedTotalCents": 60000,
+    "differenceCents": 1000,
+    "matches": false
+  }
+}

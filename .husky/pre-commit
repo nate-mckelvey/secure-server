@@ -1,0 +1,16 @@
+node_modules/.bin/lint-staged
+
+# gitleaks: scan staged files for secret patterns. CI runs the full-repo scan
+# on every push and PR (.github/workflows/gitleaks.yml) — this hook is fast-
+# feedback for devs who have gitleaks installed locally. It does NOT block
+# when gitleaks is missing; the CI job is the actual enforcer.
+#
+# Install:
+#   macOS/Linux:  brew install gitleaks
+#   Windows:      scoop install gitleaks
+#   Direct:       https://github.com/gitleaks/gitleaks/releases
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks protect --staged --redact --no-banner --config "$(git rev-parse --show-toplevel)/.gitleaks.toml"
+else
+  echo "i  gitleaks not installed — skipping pre-commit scan (CI still enforces)."
+fi

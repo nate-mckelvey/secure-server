@@ -1,0 +1,190 @@
+{
+  "generatedAt": "2026-12-02T18:54:56.529Z",
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "table": "account_security_tokens",
+      "variable": "accountSecurityTokens",
+      "scope": "user",
+      "file": "packages/db/src/schema/account_security_tokens.ts",
+      "line": 148
+    },
+    {
+      "table": "accounts",
+      "variable": "accounts",
+      "scope": "user",
+      "file": "packages/db/src/schema/accounts.ts",
+      "line": 29
+    },
+    {
+      "table": "agent_invocations",
+      "variable": "agentInvocations",
+      "scope": "inherited",
+      "parent": "chat_sessions",
+      "file": "packages/db/src/schema/agent_invocations.ts",
+      "line": 36
+    },
+    {
+      "table": "agent_web_fetches",
+      "variable": "agentWebFetches",
+      "scope": "platform",
+      "file": "packages/db/src/schema/agent_web_fetches.ts",
+      "line": 87
+    },
+    {
+      "table": "audit_log",
+      "variable": "auditLog",
+      "scope": "admin-context",
+      "file": "packages/db/src/schema/audit_log.ts",
+      "line": 45
+    },
+    {
+      "table": "builder_mcp_keys",
+      "variable": "builderMcpKeys",
+      "scope": "user",
+      "file": "packages/db/src/schema/builder_mcp_keys.ts",
+      "line": 26
+    },
+    {
+      "table": "chat_messages",
+      "variable": "chatMessages",
+      "scope": "inherited",
+      "parent": "chat_sessions",
+      "file": "packages/db/src/schema/chat_messages.ts",
+      "line": 36
+    },
+    {
+      "table": "chat_sessions",
+      "variable": "chatSessions",
+      "scope": "user",
+      "file": "packages/db/src/schema/chat_sessions.ts",
+      "line": 51
+    },
+    {
+      "table": "client_connections",
+      "variable": "clientConnections",
+      "scope": "client",
+      "file": "packages/db/src/schema/client_connections.ts",
+      "line": 81
+    },
+    {
+      "table": "clients",
+      "variable": "clients",
+      "scope": "tenant-root",
+      "file": "packages/db/src/schema/clients.ts",
+      "line": 48
+    },
+    {
+      "table": "pending_actions",
+      "variable": "pendingActions",
+      "scope": "admin-context",
+      "file": "packages/db/src/schema/pending_actions.ts",
+      "line": 42
+    },
+    {
+      "table": "scheduled_cron_overrides",
+      "variable": "scheduledCronOverrides",
+      "scope": "platform",
+      "file": "packages/db/src/schema/scheduled_cron_overrides.ts",
+      "line": 25
+    },
+    {
+      "table": "security_events",
+      "variable": "securityEvents",
+      "scope": "admin-context",
+      "file": "packages/db/src/schema/security_events.ts",
+      "line": 39
+    },
+    {
+      "table": "user_2fa_email_otp_secrets",
+      "variable": "user2faEmailOtpSecrets",
+      "scope": "user",
+      "file": "packages/db/src/schema/user_2fa_email_otp_secrets.ts",
+      "line": 75
+    },
+    {
+      "table": "user_2fa_push_subscriptions",
+      "variable": "user2faPushSubscriptions",
+      "scope": "user",
+      "file": "packages/db/src/schema/user_2fa_push_subscriptions.ts",
+      "line": 135
+    },
+    {
+      "table": "user_2fa_recovery_codes",
+      "variable": "user2faRecoveryCodes",
+      "scope": "user",
+      "file": "packages/db/src/schema/user_2fa_recovery_codes.ts",
+      "line": 63
+    },
+    {
+      "table": "user_2fa_secrets",
+      "variable": "user2faSecrets",
+      "scope": "user",
+      "file": "packages/db/src/schema/user_2fa_secrets.ts",
+      "line": 61
+    },
+    {
+      "table": "user_2fa_webauthn_credentials",
+      "variable": "user2faWebauthnCredentials",
+      "scope": "user",
+      "file": "packages/db/src/schema/user_2fa_webauthn_credentials.ts",
+      "line": 103
+    },
+    {
+      "table": "user_credentials",
+      "variable": "userCredentials",
+      "scope": "user",
+      "file": "packages/db/src/schema/user_credentials.ts",
+      "line": 72
+    },
+    {
+      "table": "user_sessions",
+      "variable": "userSessions",
+      "scope": "user",
+      "file": "packages/db/src/schema/user_sessions.ts",
+      "line": 34
+    },
+    {
+      "table": "user_trusted_devices",
+      "variable": "userTrustedDevices",
+      "scope": "user",
+      "file": "packages/db/src/schema/user_trusted_devices.ts",
+      "line": 73
+    },
+    {
+      "table": "user_types",
+      "variable": "userTypes",
+      "scope": "platform",
+      "file": "packages/db/src/schema/user_types.ts",
+      "line": 31
+    },
+    {
+      "table": "users",
+      "variable": "users",
+      "scope": "user",
+      "file": "packages/db/src/schema/users.ts",
+      "line": 53
+    },
+    {
+      "table": "verification_tokens",
+      "variable": "verificationTokens",
+      "scope": "platform",
+      "file": "packages/db/src/schema/verification_tokens.ts",
+      "line": 25
+    },
+    {
+      "table": "workflow_feedback",
+      "variable": "workflowFeedback",
+      "scope": "platform",
+      "file": "packages/db/src/schema/workflow_feedback.ts",
+      "line": 34
+    },
+    {
+      "table": "workflow_releases",
+      "variable": "workflowReleases",
+      "scope": "platform",
+      "file": "packages/db/src/schema/workflow_releases.ts",
+      "line": 23
+    }
+  ]
+}

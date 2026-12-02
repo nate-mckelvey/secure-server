@@ -1,0 +1,98 @@
+{
+  "server_name": "ClientPortal",
+  "generated_from": "apps/web/lib/mcp/manifest.ts",
+  "tools": [
+    {
+      "name": "web_fetch",
+      "description": "Fetch an HTTPS URL and return its readable text content. Use this to read a company's website or public page when grounding an answer in what it actually says. Follows up to 3 redirects, blocks private/internal IPs, requires HTTPS, returns paragraph-preserving plain text (max ~200 KB). Returns JSON with `status`, `url_final`, `title`, `text`, `error_detail`. On any failure `text` is null and `error_detail` explains why — surface the reason rather than retrying.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Fully-qualified HTTPS URL to fetch. Must be https://, not an IP literal, not a private/internal host."
+          },
+          "chat_session_id": {
+            "type": ["integer", "null"],
+            "description": "Optional chat_sessions.id for per-session rate-limit accounting. If you know it from context, pass it; otherwise omit or pass null."
+          },
+          "agent_template_id": {
+            "type": "integer",
+            "description": "Optional agent_template_id of the calling agent. Defaults when omitted."
+          }
+        },
+        "required": ["url"]
+      }
+    },
+    {
+      "name": "get_my_usage",
+      "description": "Answer \"what has AI cost this month\" for the signed-in user, from the REAL billing ledger (the same figures as their /usage receipts page). Returns JSON with `status`, `current_month` + `prior_month` + `all_time` totals ({cost_usd, runs, input_tokens, output_tokens}), `monthly_budget_usd` (null when the portal has no budget configured), and `month_label`s. Pass the chat_capability from the [portal-context] line of the current user message.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "chat_capability": {
+            "type": "string",
+            "description": "The chat_capability token from the [portal-context] line of the CURRENT user message. Copy it exactly; it expires."
+          },
+          "agent_template_id": {
+            "type": "integer",
+            "description": "Optional agent_template_id of the calling agent. Defaults when omitted."
+          }
+        },
+        "required": ["chat_capability"]
+      }
+    },
+    {
+      "name": "get_my_requests",
+      "description": "List the signed-in user's held/decided action requests from the portal's two-person approval queue (pending_actions) — e.g. revisions previously proposed via propose_revision — newest first, with status (pending/approved/rejected/cancelled/executed), decision reason, and timestamps. Returns JSON with `status` and `requests[]`. This is the chassis equivalent of a service-orders lookup: what has been requested, and where it stands.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "chat_capability": {
+            "type": "string",
+            "description": "The chat_capability token from the [portal-context] line of the CURRENT user message. Copy it exactly; it expires."
+          },
+          "agent_template_id": {
+            "type": "integer",
+            "description": "Optional agent_template_id of the calling agent. Defaults when omitted."
+          }
+        },
+        "required": ["chat_capability"]
+      }
+    },
+    {
+      "name": "propose_revision",
+      "description": "Propose a change (content revision, config tweak, or any action you believe should happen) WITHOUT executing it. The proposal is written to the portal's two-person approval queue as a HELD action — nothing executes until a human admin approves it with a reason at /admin/approvals. Returns JSON with `status:\"held\"` and `pending_action_id` on success. Tell the user their request was submitted for human approval; use get_my_requests to check its status later.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "chat_capability": {
+            "type": "string",
+            "description": "The chat_capability token from the [portal-context] line of the CURRENT user message. Copy it exactly; it expires."
+          },
+          "target": {
+            "type": "string",
+            "description": "What the revision applies to — a page, document, setting, or system area (e.g. \"homepage hero copy\"). Max 200 chars."
+          },
+          "summary": {
+            "type": "string",
+            "description": "One-paragraph summary of WHAT should change and WHY. Max 2000 chars."
+          },
+          "proposed_content": {
+            "type": "string",
+            "description": "The full proposed replacement content / change specification. Max 16000 chars."
+          },
+          "context": {
+            "type": "string",
+            "description": "Optional extra context for the human reviewer (constraints, alternatives considered). Max 2000 chars."
+          },
+          "agent_template_id": {
+            "type": "integer",
+            "description": "Optional agent_template_id of the calling agent. Defaults when omitted."
+          }
+        },
+        "required": ["chat_capability", "target", "summary", "proposed_content"]
+      }
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "name": "@client/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build --webpack",
+    "start": "next start -p 3000",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@auth/drizzle-adapter": "^1.11.2",
+    "@client/db": "workspace:*",
+    "@client/scheduler-jobs": "workspace:*",
+    "@client/shared": "workspace:*",
+    "@client/ui": "workspace:*",
+    "@client/workflows": "workspace:*",
+    "@sentry/nextjs": "^10.55.0",
+    "@simplewebauthn/browser": "^13.2.0",
+    "@simplewebauthn/server": "^13.3.0",
+    "bullmq": "^5.12.0",
+    "cron-parser": "^4.9.0",
+    "ioredis": "^5.4.0",
+    "next": "^16.2.6",
+    "next-auth": "5.0.0-beta.31",
+    "qrcode": "^1.5.4",
+    "react": "^18.3.0",
+    "react-dom": "^18.3.0",
+    "react-markdown": "^9",
+    "rehype-sanitize": "^6",
+    "remark-gfm": "^4"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.0.0",
+    "@types/qrcode": "^1.5.5",
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "tailwindcss": "^4.0.0"
+  }
+}

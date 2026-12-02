@@ -1,0 +1,13 @@
+node_modules/
+.pnpm-store/
+dist/
+build/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+pnpm-lock.yaml
+packages/db/scoped-tables.json
+packages/db/drizzle/
+packages/shared/src/blog/legacy-blog-archive.json
+.husky/_/

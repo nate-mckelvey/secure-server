@@ -1,0 +1,48 @@
+name: Gitleaks
+
+# Full-repo secret scan on every push, PR, and weekly. This is the enforcer —
+# the `.husky/pre-commit` hook is best-effort (skips if gitleaks isn't
+# installed locally). gitleaks-action runs the latest gitleaks binary
+# internally and uploads SARIF to the GitHub Security tab.
+#
+# License note: gitleaks-action is free for personal repos and open-source
+# projects. Repos owned by a GitHub organization need GITLEAKS_LICENSE in
+# repo secrets.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 9 * * 1' # Monday 09:00 UTC = 04:00 ET (off-hours, off the deploy path)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: read
+
+concurrency:
+  group: gitleaks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: Scan repo for secrets
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # gitleaks needs full history to scan every commit on the branch.
+          # On PRs the action only scans the diff, but on push/cron it scans
+          # the whole repo — fetch-depth: 0 is required for that.
+          fetch-depth: 0
+
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # GITLEAKS_LICENSE intentionally unset — see header comment.
+          GITLEAKS_CONFIG: .gitleaks.toml
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: true
+          GITLEAKS_ENABLE_SUMMARY: true

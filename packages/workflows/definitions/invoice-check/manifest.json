@@ -1,0 +1,17 @@
+{
+  "key": "invoice-check",
+  "title": "Invoice total check (example)",
+  "version": "1.0.0",
+  "stage": "development",
+  "surface": "/admin/invoice-check",
+  "departments": ["accounting"],
+  "initiativeOwner": "owner@example.com",
+  "processOwner": null,
+  "dataSources": [
+    { "name": "Invoice line items pasted by the user", "sensitivityTier": 2, "access": "paste" }
+  ],
+  "writesToSystemOfRecord": false,
+  "readsOutsideContent": false,
+  "ai": null,
+  "expectedCostUsdPerRun": { "min": 0, "max": 0 }
+}

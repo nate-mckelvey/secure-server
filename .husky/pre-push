@@ -1,0 +1,12 @@
+# Block direct pushes to main — main auto-deploys to production on green CI.
+# Land changes via pull request instead ("Squash and merge" on GitHub).
+# PR merges happen server-side and are not affected by this hook.
+# Deliberate override (emergencies only): ALLOW_MAIN_PUSH=1 git push ...
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ] && [ "${ALLOW_MAIN_PUSH:-0}" != "1" ]; then
+    echo "" >&2
+    echo "✗ Direct push to main blocked: main auto-deploys to PRODUCTION." >&2
+    echo "  Open a pull request instead. Emergency override: ALLOW_MAIN_PUSH=1 git push" >&2
+    exit 1
+  fi
+done

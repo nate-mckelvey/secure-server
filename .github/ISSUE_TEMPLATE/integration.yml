@@ -1,0 +1,34 @@
+name: Integration request
+description: Connect the portal to an external system (API, email, accounting, …)
+title: '[Integration] '
+labels: ['integration']
+body:
+  - type: input
+    id: system
+    attributes:
+      label: What system?
+      placeholder: 'e.g. QuickBooks, Resend, HubSpot'
+    validations:
+      required: true
+  - type: textarea
+    id: purpose
+    attributes:
+      label: What should the integration do?
+      description: What data flows which way, and what the portal should show or send.
+    validations:
+      required: true
+  - type: textarea
+    id: access
+    attributes:
+      label: Who owns the account / who can grant API access?
+      description: >-
+        Name + contact of the account owner. NEVER paste API keys, passwords,
+        or tokens into this issue — credentials are exchanged out-of-band
+        (a password manager) with the maintainer.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else?
+      description: Docs links, deadlines, existing exports/reports to replicate.

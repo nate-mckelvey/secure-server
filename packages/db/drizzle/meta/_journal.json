@@ -1,0 +1,90 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1786386542411,
+      "tag": "0000_baseline",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1786471986603,
+      "tag": "0001_user_types",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1786569984065,
+      "tag": "0002_agent_invocations_devjock_billing",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1786824000000,
+      "tag": "0003_pending_actions_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1786968000000,
+      "tag": "0004_operator_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1786968300000,
+      "tag": "0005_admin_builder_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1786968360000,
+      "tag": "0006_builder_mcp_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1786968420000,
+      "tag": "0007_scheduled_cron_overrides",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1786968480000,
+      "tag": "0008_workflow_releases",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1786968540000,
+      "tag": "0009_workflow_feedback",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1786968600000,
+      "tag": "0010_drop_previous_project_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1786968660000,
+      "tag": "0011_drop_previous_project_columns",
+      "breakpoints": true
+    }
+  ]
+}

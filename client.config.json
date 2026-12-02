@@ -1,0 +1,47 @@
+{
+  "$comment": "Single source of per-install configuration. The `new-client` CLI (scripts/new-client) reads it to rebrand a fresh copy, the seed modules read it at runtime (packages/db/seed/*), and the server reads the chat, devjock and spendCeilings sections (packages/shared/src/client-config.ts). Placeholder values below are replaced when you run the CLI.",
+  "client": {
+    "name": "Example Client",
+    "slug": "client",
+    "npmScope": "@client",
+    "primaryContactEmail": "founder@example.com"
+  },
+  "portal": {
+    "productName": "Client Portal",
+    "domain": "portal.example.com"
+  },
+  "users": [
+    {
+      "email": "founder@example.com",
+      "name": "Example Founder",
+      "role": "founder"
+    }
+  ],
+  "dev": {
+    "mysqlPort": 3308,
+    "redisTestPort": 6381
+  },
+  "pm2Prefix": "client",
+  "mcpBearerEnvVar": "CLIENT_MCP_BEARER_TOKEN",
+  "devjock": {
+    "workspaceId": null,
+    "orchestratorAgentId": null,
+    "maintainerTaskId": null,
+    "mcpServerName": "ClientPortal",
+    "expectedAgents": []
+  },
+  "chat": {
+    "$comment": "Which users.role values may open /chat (the AI orchestrator) once AI is on (AI_PROVIDER=devjock). While AI is off, chat is off for everyone regardless. A missing or malformed block means founders only. A change needs a deploy + restart.",
+    "enabledForRoles": ["founder"]
+  },
+  "spendCeilings": {
+    "$comment": "R2 — per-agent spend ceilings (packages/shared/src/spend-ceilings.ts). Dollar figures are EXACT DECIMAL STRINGS. Unlisted agents get defaultPerInvocationUsd, else env DEVJOCK_DEFAULT_INVOCATION_CEILING_USD, else the built-in $1.00 — there is always a hard ceiling. monthlyBudgetUsd is display+digest only (no hard monthly cutoff yet).",
+    "defaultPerInvocationUsd": null,
+    "monthlyBudgetUsd": null,
+    "agents": []
+  },
+  "deploy": {
+    "cloudwaysServerIp": null,
+    "cloudwaysAppSlug": null
+  }
+}

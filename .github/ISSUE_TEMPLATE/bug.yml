@@ -1,0 +1,33 @@
+name: Bug report
+description: Something is broken or behaving wrong
+title: '[Bug] '
+labels: ['bug']
+body:
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: What you did, what you saw. Screenshots are gold.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect instead?
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: Page URL
+      placeholder: 'https://.../admin/...'
+  - type: input
+    id: when
+    attributes:
+      label: When did it happen?
+      description: Date + rough time (helps match server logs and Sentry).
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else?
+      description: Which browser, did it work before, does it happen every time. Never paste secrets or credentials here.

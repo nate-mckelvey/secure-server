@@ -1,0 +1,12 @@
+# Maintainer-owned paths. On GitHub Free (private repo) this file is
+# documentation + review-routing; if the repo ever moves to a plan with
+# branch protection, enable "require review from Code Owners" and these
+# become hard gates. Keep in sync with docs/dev-workflow.md and AGENTS.md.
+
+/.github/            @nate-mckelvey
+/.husky/             @nate-mckelvey
+/.gitleaks.toml      @nate-mckelvey
+/ecosystem.config.js @nate-mckelvey
+/.htaccess           @nate-mckelvey
+/packages/db/drizzle/ @nate-mckelvey
+/scripts/ops/        @nate-mckelvey

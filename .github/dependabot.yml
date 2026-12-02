@@ -1,0 +1,161 @@
+# =====================================================================
+# Dependabot configuration (P0-10)
+#
+# Two ecosystems tracked:
+#   1. npm — root pnpm workspace + each app/package directory
+#   2. github-actions — GHA workflow versions
+#
+# Strategy: weekly cadence to avoid PR noise; security alerts run
+# continuously regardless of schedule. Major-version bumps are
+# allowed but grouped so they don't fragment review.
+# =====================================================================
+
+version: 2
+
+updates:
+  # ------------------------------------------------------------------
+  # Root pnpm workspace — covers root devDependencies
+  # ------------------------------------------------------------------
+  - package-ecosystem: 'npm'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+      time: '09:00'
+      timezone: 'America/New_York'
+    open-pull-requests-limit: 5
+    labels:
+      - 'dependencies'
+      - 'dependabot'
+    commit-message:
+      prefix: 'deps'
+      include: 'scope'
+    groups:
+      typescript-tooling:
+        patterns:
+          - '@typescript-eslint/*'
+          - 'eslint*'
+          - 'prettier'
+          - 'typescript'
+      testing:
+        patterns:
+          - 'vitest'
+          - '@vitest/*'
+          - 'playwright'
+          - '@playwright/*'
+
+  # ------------------------------------------------------------------
+  # apps/web — Next.js + Sentry SDK live here
+  # ------------------------------------------------------------------
+  - package-ecosystem: 'npm'
+    directory: '/apps/web'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+      time: '09:00'
+      timezone: 'America/New_York'
+    open-pull-requests-limit: 5
+    labels:
+      - 'dependencies'
+      - 'dependabot'
+      - 'apps/web'
+    commit-message:
+      prefix: 'deps(web)'
+      include: 'scope'
+    groups:
+      next:
+        patterns:
+          - 'next'
+          - '@next/*'
+          - 'react'
+          - 'react-dom'
+      sentry:
+        patterns:
+          - '@sentry/*'
+
+  # ------------------------------------------------------------------
+  # apps/scheduler, apps/worker, apps/mcp-public — small surface each
+  # ------------------------------------------------------------------
+  - package-ecosystem: 'npm'
+    directory: '/apps/scheduler'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+    open-pull-requests-limit: 3
+    labels: ['dependencies', 'dependabot', 'apps/scheduler']
+    commit-message:
+      prefix: 'deps(scheduler)'
+      include: 'scope'
+
+  - package-ecosystem: 'npm'
+    directory: '/apps/worker'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+    open-pull-requests-limit: 3
+    labels: ['dependencies', 'dependabot', 'apps/worker']
+    commit-message:
+      prefix: 'deps(worker)'
+      include: 'scope'
+
+  - package-ecosystem: 'npm'
+    directory: '/apps/mcp-public'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+    open-pull-requests-limit: 3
+    labels: ['dependencies', 'dependabot', 'apps/mcp-public']
+    commit-message:
+      prefix: 'deps(mcp-public)'
+      include: 'scope'
+
+  # ------------------------------------------------------------------
+  # packages/db, packages/shared
+  # ------------------------------------------------------------------
+  - package-ecosystem: 'npm'
+    directory: '/packages/db'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+    open-pull-requests-limit: 3
+    labels: ['dependencies', 'dependabot', 'packages/db']
+    commit-message:
+      prefix: 'deps(db)'
+      include: 'scope'
+    groups:
+      drizzle:
+        patterns:
+          - 'drizzle-*'
+          - 'mysql2'
+
+  - package-ecosystem: 'npm'
+    directory: '/packages/shared'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+    open-pull-requests-limit: 3
+    labels: ['dependencies', 'dependabot', 'packages/shared']
+    commit-message:
+      prefix: 'deps(shared)'
+      include: 'scope'
+
+  # ------------------------------------------------------------------
+  # GitHub Actions — bumps actions/checkout, setup-node, pnpm/action-setup
+  # The June 2026 Node 24 deprecation flagged in deploy logs will be
+  # auto-PR'd by Dependabot when the action maintainers cut releases.
+  # ------------------------------------------------------------------
+  - package-ecosystem: 'github-actions'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+      time: '09:00'
+      timezone: 'America/New_York'
+    open-pull-requests-limit: 5
+    labels:
+      - 'dependencies'
+      - 'dependabot'
+      - 'github-actions'
+    commit-message:
+      prefix: 'ci'
+      include: 'scope'

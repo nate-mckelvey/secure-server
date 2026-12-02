@@ -1,0 +1,423 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: 20.18.0
+  PNPM_VERSION: 9.12.0
+
+jobs:
+  # --------------------------------------------------------------------
+  # Lint + typecheck + format — fast, runs first
+  # --------------------------------------------------------------------
+  lint:
+    name: Lint & Typecheck
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: ESLint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Format check
+        run: pnpm format:check
+
+  # --------------------------------------------------------------------
+  # Scoped-tables sync gate — fails if scoped-tables.json is stale
+  # --------------------------------------------------------------------
+  scoped-tables-sync:
+    name: Scoped Tables In Sync
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Verify scoped-tables.json is current
+        # Skipped when no schema files exist; the script exits 2 in that case.
+        # Path matches drizzle.config.ts and packages/db/build-scoped-tables.ts.
+        if: hashFiles('packages/db/src/schema/**/*.ts') != ''
+        run: pnpm tsx packages/db/build-scoped-tables.ts --check
+
+  # --------------------------------------------------------------------
+  # Unit tests — Vitest, no external deps
+  # vitest exits 5 when no tests are found; tolerated until tests land.
+  # --------------------------------------------------------------------
+  unit-tests:
+    name: Unit Tests
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Run unit tests
+        # `--passWithNoTests` lets the run succeed when no tests exist
+        # (Phase 0 has no tests written yet). Use `--` to forward the
+        # flag through pnpm to vitest. Coverage will be re-added when
+        # the first test lands and @vitest/coverage-v8 is installed.
+        run: pnpm test -- --passWithNoTests
+
+  # --------------------------------------------------------------------
+  # Standalone-mode smoke (S165 Phase 3; ISOLATED at S183).
+  #
+  # Builds apps/web with `next build --webpack`, copies the `.next/standalone`
+  # tree to a temp dir OUTSIDE the repo (the way Cloudways ships it), boots the
+  # standalone `server.js` from there against mock env, and smokes every route
+  # class.
+  #
+  # Catches the S164-class footgun: a `pnpm next build` + `pnpm next start`
+  # locally can pass green while the standalone runtime path silently
+  # breaks at boot. Concretely, S164 Phase 1 (Next.js 15.5.15 → 16.2.6)
+  # shipped after local typecheck+lint+test+build+`next start` all green,
+  # then 500'd every prod route within seconds of PM2 reload because
+  # turbopack chunked `require-in-the-middle` (a transitive @sentry/node
+  # dep) into a content-addressed external module name not traced into
+  # `.next/standalone/node_modules`. The standalone server crashed at
+  # instrumentation-hook init, ~12-min prod outage, then reverted at
+  # commit f529923.
+  #
+  # S183 — THE verification-gap closer. The ORIGINAL S165 smoke booted
+  # `server.js` from INSIDE the repo tree (apps/web/.next/standalone/apps/web).
+  # Node's parent-directory module resolution there walks up into the repo's
+  # OWN node_modules and finds any dep that Next FAILED to trace into the
+  # standalone bundle — silently papering over the exact failure. Cloudways
+  # rsyncs ONLY `.next/standalone` (no repo node_modules above it) + pnpm's
+  # strict store doesn't hoist transitive deps to a walk-up path, so prod had
+  # no such fallback and crashed. This job now copies the standalone tree to
+  # `mktemp -d` (outside $GITHUB_WORKSPACE) and boots from there, so the ONLY
+  # resolvable node_modules is the one Next traced into the bundle — a faithful
+  # reproduction of the Cloudways runtime. A missing-module crash now FAILS CI
+  # instead of reaching prod.
+  #
+  # Route classes asserted (all DB-independent so the smoke can't flake on the
+  # mock DATABASE_URL): `/` redirects signed-out traffic to /auth/signin which
+  # renders 200/sized (app-router page + auth + middleware), a 404 path
+  # (branded not-found render, DB-free), `/api/health` JSON shape (api route +
+  # proves past instrumentation-hook init), and `/api/mcp` unauthenticated
+  # rejection (node-runtime route + workspace-pkg tracing; the bearer gate
+  # fires BEFORE any DB lookup — 503 when the bearer env is unset, 401 on a
+  # bad bearer). The server.log is also grepped for `Cannot find module` /
+  # `require-in-the-middle`.
+  #
+  # Deliberately does NOT pass SENTRY_AUTH_TOKEN at build time so source-
+  # map upload is skipped — keeps PR builds side-effect-free + cuts ~30s
+  # off the build. The deploy workflow (deploy-production.yml) still
+  # does the real Sentry upload at deploy time. NOTE: Sentry's OTel
+  # instrumentation imports `require-in-the-middle` at init regardless of
+  # whether a DSN is set, so the empty-DSN boot still exercises the exact
+  # module-resolution path that broke at S164.
+  # --------------------------------------------------------------------
+  standalone-smoke:
+    name: Standalone Mode Smoke
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build apps/web (standalone)
+        run: pnpm --filter @client/web build
+        env:
+          NODE_ENV: production
+          # S160 — default Node 64-bit heap cap is ~2GB; apps/web build
+          # OOMs without the bump as the route count grows. Mirror the
+          # deploy-production.yml build env to keep parity.
+          NODE_OPTIONS: --max-old-space-size=4096
+          # Empty Sentry env vars → @sentry/nextjs build plugin skips the
+          # source-map upload step. Build still emits the standalone tree.
+          NEXT_PUBLIC_SENTRY_DSN: ''
+          SENTRY_AUTH_TOKEN: ''
+          SENTRY_DSN: ''
+
+      - name: Materialize standalone tree in an ISOLATED dir (prod-shape)
+        # S183 — copy the standalone tree to a temp dir OUTSIDE $GITHUB_WORKSPACE
+        # so the repo's own node_modules is NOT an ancestor and cannot mask a
+        # dep that Next failed to trace into the bundle (the S164 masking flaw).
+        # Static assets: Next standalone omits public/ + .next/static (assumes a
+        # CDN); mirror deploy-production.yml and copy them into the nested
+        # apps/web so asset URLs resolve.
+        run: |
+          set -e
+          ISO="$(mktemp -d)"
+          echo "ISO_DIR=$ISO" >> "$GITHUB_ENV"
+          cp -r apps/web/.next/standalone/. "$ISO/"
+          mkdir -p "$ISO/apps/web/.next/static"
+          cp -r apps/web/.next/static/. "$ISO/apps/web/.next/static/"
+          if [ -d apps/web/public ]; then
+            mkdir -p "$ISO/apps/web/public"
+            cp -r apps/web/public/. "$ISO/apps/web/public/"
+          fi
+          # Hard guard: the isolated dir MUST live outside the repo, else the
+          # parent-dir node_modules fallback returns and the isolation is a lie.
+          case "$ISO" in
+            "$GITHUB_WORKSPACE"*)
+              echo "FAIL: isolated dir ($ISO) is inside the repo workspace — isolation defeated"
+              exit 1
+              ;;
+          esac
+          echo "Isolated standalone tree at $ISO (outside $GITHUB_WORKSPACE)"
+
+      - name: Boot ISOLATED standalone server + smoke every route class
+        run: |
+          set -e
+          ISO="$ISO_DIR"
+          cd "$ISO"
+          # Mirror PM2 (ecosystem.config.js): cwd = standalone root, entry =
+          # apps/web/server.js. Capture stdout+stderr so we can assert the
+          # instrumentation hook loaded without a module-resolution crash.
+          PORT=3030 \
+            NODE_ENV=production \
+            NEXTAUTH_SECRET=test-secret-32-chars-minimum-for-startup \
+            NEXTAUTH_URL=http://localhost:3030 \
+            AUTH_SECRET=test-secret-32-chars-minimum-for-startup \
+            DATABASE_URL='mysql://no:no@127.0.0.1:3306/no' \
+            NEXT_PUBLIC_SITE_URL=http://localhost:3030 \
+            node apps/web/server.js > "$ISO/server.log" 2>&1 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+
+          # Wait for listen (≤30s), failing fast if the process dies at boot.
+          up=0
+          for i in $(seq 1 30); do
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              echo "FAIL: standalone server process exited during startup"
+              echo "--- server.log ---"; cat "$ISO/server.log"; exit 1
+            fi
+            if curl -sS -o /dev/null --max-time 2 "http://localhost:3030/api/health" 2>/dev/null; then
+              up=1; echo "Server up after ${i}s"; break
+            fi
+            sleep 1
+          done
+          if [ "$up" != "1" ]; then
+            echo "FAIL: server never listened on :3030 after 30s"
+            echo "--- server.log ---"; cat "$ISO/server.log"; exit 1
+          fi
+
+          # GUARD (the S164 closer): the instrumentation hook must have loaded
+          # cleanly. The S164 crash printed 'Cannot find module' /
+          # 'require-in-the-middle' to stderr before any route resolved.
+          if grep -Eiq "cannot find module|require-in-the-middle|import-in-the-middle|failed to load instrumentation|MODULE_NOT_FOUND" "$ISO/server.log"; then
+            echo "FAIL: instrumentation-hook / module-resolution error in the standalone runtime (S164-class regression)"
+            echo "--- server.log ---"; cat "$ISO/server.log"; exit 1
+          fi
+
+          fail=0
+
+          # 1) Root route: the chassis has no public homepage — signed-out
+          #    traffic redirects to /auth/signin, which must render 200/sized.
+          #    (Asserts app-router page + auth() + middleware together.)
+          home=$(curl -sS -o /dev/null -w "%{http_code} %{redirect_url}" "http://localhost:3030/")
+          echo "/ -> $home"
+          echo "$home" | grep -qE "^30[12378] .*/auth/signin" || { echo "FAIL: / did not redirect to /auth/signin"; fail=1; }
+          signin=$(curl -sSL -o /tmp/signin.html -w "%{http_code}" "http://localhost:3030/")
+          signin_size=$(wc -c < /tmp/signin.html)
+          echo "/ (followed) -> $signin (${signin_size}b)"
+          { [ "$signin" = "200" ] && [ "$signin_size" -ge 1000 ]; } || { echo "FAIL: signin page not 200/sized"; fail=1; }
+
+          # 2) not-found render (app-router, force-dynamic, DB-free) → 404.
+          #    Uses a DOTTED path so the auth middleware's matcher
+          #    (`(?!...|.*\..*)`) skips it — otherwise a non-public path would
+          #    307 to /auth/signin instead of reaching Next's not-found. Proves
+          #    Next's routing layer serves unmatched paths without crashing
+          #    (the route at the heart of the S163–S166 saga), no DB needed.
+          nf=$(curl -sS -o /tmp/nf.html -w "%{http_code}" "http://localhost:3030/__standalone_smoke_404__.nonexistent")
+          nf_size=$(wc -c < /tmp/nf.html)
+          echo "/__standalone_smoke_404__.nonexistent -> $nf (${nf_size}b)"
+          { [ "$nf" = "404" ] && [ "$nf_size" -ge 100 ]; } || { echo "FAIL: not-found path did not render a 404"; fail=1; }
+
+          # 3) /api route → well-formed health JSON (503 vs the mock DB is fine).
+          health=$(curl -sS "http://localhost:3030/api/health" || true)
+          echo "/api/health -> $health"
+          echo "$health" | grep -qE '"status":"(ok|degraded|error)"' || { echo "FAIL: /api/health not well-formed JSON"; fail=1; }
+
+          # 4) /api/mcp (node-runtime route + workspace-pkg tracing). The
+          #    bearer gate fires BEFORE any DB lookup: no bearer env in this
+          #    smoke → 503 "unconfigured"; a configured-but-bad bearer → 401.
+          #    Either proves the route module loaded + rejected cleanly.
+          mcp_code=$(curl -sS -o /tmp/mcp.json -w "%{http_code}" -X POST -H "Content-Type: application/json" \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' "http://localhost:3030/api/mcp")
+          echo "/api/mcp (unauthenticated) -> $mcp_code $(cat /tmp/mcp.json | head -c 200)"
+          { { [ "$mcp_code" = "401" ] || [ "$mcp_code" = "503" ]; } && grep -q '"error"' /tmp/mcp.json; } \
+            || { echo "FAIL: /api/mcp did not reject unauthenticated call with 401/503 JSON"; fail=1; }
+
+          if [ "$fail" != "0" ]; then
+            echo "--- server.log (tail) ---"; tail -60 "$ISO/server.log"
+            exit 1
+          fi
+          echo "Isolated standalone-mode smoke passed across all route classes."
+
+  # --------------------------------------------------------------------
+  # Integration tests — ENABLED at S109.
+  #
+  # Runs every *.integration.test.ts (21 files in packages/db/src/ as of
+  # S109; harness at packages/db/src/test-utils/apply-migrations.ts) against
+  # an ephemeral MySQL 8.0 service container. Each test creates its own
+  # throwaway database, applies all drizzle migrations from scratch, and
+  # runs its scoped probes. The cross-tenant harness (P1-57 100% block
+  # rate) is the load-bearing one; the others cover scope-kind-specific
+  # invariants (pricing-catalog seeds, delivery-sla-events, etc.).
+  #
+  # Schema-correctness gate (the `pnpm db:migrate` step below) catches the
+  # S108-class incident: migration 0032's `UNIQUE INDEX` on `varchar(2048)
+  # utf8mb4` blew up MySQL's `ER_TOO_LONG_KEY` at deploy time, undetected
+  # by every CI gate because integration tests were deferred. The migrate
+  # step alone applies every drizzle/*.sql against MySQL from a clean
+  # state — that's the structural gate. The test run on top exercises the
+  # post-migration schema with real INSERT/SELECT pairs, catching subtler
+  # regressions (FK shape, trigger semantics, polymorphic discriminators).
+  #
+  # MySQL version pinning (S109 — CI-MYSQL-SERVICE-CONTAINER-VERSION-DRIFT
+  # FOOTGUN): `mysql:8.0` rolls forward on patch releases. Historically
+  # MySQL 8.0.x has changed InnoDB key-length defaults on minor bumps,
+  # which could silently relax this very gate. Pinning to `mysql:8.0.40`
+  # gives reproducibility; audit + bump intentionally on each minor.
+  #
+  # MYSQL_ROOT_PASSWORD at job env (not just service env): the test harness
+  # (e.g. cross-tenant.integration.test.ts) connects as `root` to CREATE /
+  # DROP throwaway test databases — the `client` user has DDL privileges
+  # only on its default `client_test` DB, not the broader instance. The
+  # tests read `process.env.MYSQL_ROOT_PASSWORD`; expose it at job scope.
+  # --------------------------------------------------------------------
+  integration-tests:
+    name: Integration Tests
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.0.40
+        env:
+          MYSQL_ROOT_PASSWORD: rootpass
+          MYSQL_DATABASE: client_test
+          MYSQL_USER: client
+          MYSQL_PASSWORD: client
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost -u root -prootpass"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      # S117 — Redis service container activated for the BullMQ harness at
+      # apps/worker/test-utils/bullmq-harness.ts. Independent of prod REDIS_URL
+      # provisioning (see docs/runbooks/redis-url-provisioning.md); this is a
+      # CI-only sidecar so the 5 *.bullmq.integration.test.ts files can exercise
+      # the BullMQ wrapper (retry policy + DLQ routing + jobId dedup) that
+      # direct-invoke tests deliberately skip.
+      #
+      # Pinned to redis:7-alpine to match production posture; BullMQ requires
+      # Redis 6+ for the streams-based commands used in queue/worker comms.
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: mysql://client:client@127.0.0.1:3306/client_test
+      MYSQL_ROOT_PASSWORD: rootpass
+      # S117 — BullMQ harness reads REDIS_URL_TEST (not REDIS_URL) so the
+      # worker process can co-exist with a prod-style REDIS_URL in the same
+      # job env if ever needed (e.g. a future combined runtime+integration matrix).
+      REDIS_URL_TEST: redis://127.0.0.1:6379
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Configure MySQL so non-SUPER users can create the deterministic-
+      # read triggers in migration 0003 (trg_prospect_funnel_events_set_
+      # tenant_id reads from prospect_sessions). With binary logging on
+      # (MySQL default) + a non-SUPER user (client), CREATE TRIGGER errors
+      # with `ER_BINLOG_CREATE_ROUTINE_NEED_SUPER`. Flipping
+      # `log_bin_trust_function_creators` ON tells MySQL to trust the SQL
+      # for binlog purposes — safe for ephemeral CI containers where the
+      # binlog is irrelevant (no replication, no PITR; DB dropped at job
+      # end). Cloudways prod MySQL doesn't hit this because its app DB
+      # user has SUPER (or the relevant fine-grained privs).
+      - name: Configure MySQL for trigger-creating migrations
+        run: |
+          mysql -h 127.0.0.1 -P 3306 -u root -p"$MYSQL_ROOT_PASSWORD" \
+            -e "SET GLOBAL log_bin_trust_function_creators = 1;"
+
+      # Schema-correctness gate. Runs all drizzle migrations against a
+      # clean MySQL instance from migration 0000 forward; failure here
+      # surfaces schema bugs (ER_TOO_LONG_KEY, etc.) at PR time instead
+      # of deploy time. Gated on the schema dir existing so the job
+      # tolerates schema-less Phase 0 snapshots that pre-date 0000.
+      - name: Apply drizzle migrations against ephemeral MySQL
+        if: hashFiles('packages/db/drizzle/**') != ''
+        run: pnpm db:migrate
+
+      # Run all *.integration.test.ts files. The vitest.integration.config
+      # forces sequential execution (`singleFork`) because every test
+      # creates + drops its own throwaway DB; concurrent runs would fight
+      # over MySQL connection limits + auto-increment id spaces.
+      - name: Integration tests
+        run: pnpm test:integration

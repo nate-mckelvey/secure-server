@@ -1,0 +1,65 @@
+# =====================================================================
+# client-portal — local dev MySQL (P0-27)
+#
+# One-command local MySQL 8.4.9 instance for the client-portal monorepo.
+# MySQL version is pinned to match Cloudways prod (8.4.9) so the
+# Drizzle baseline migration (P0-25) can be smoke-tested locally
+# against the same engine version that ships to production.
+#
+# Bring up:    pnpm db:up         (or `docker compose up -d mysql`)
+# Tear down:   pnpm db:down       (stops container, KEEPS data volume)
+# Full reset:  pnpm db:reset      (drops volume — DATA LOSS — and brings up clean)
+# Schema-only: pnpm db:reset:schema  (DROP/CREATE database inside running container)
+# Tail logs:   pnpm db:logs
+#
+# DATABASE_URL for .env.local:
+#   mysql://client:client@127.0.0.1:3308/client_dev
+#
+# Port note: every client repo on a dev machine needs its OWN host port
+# (3306/3307 are typically taken by other portals' dev DBs). The template
+# default is 3308; the new-client CLI allocates a unique port per client
+# from client.config.json `dev.mysqlPort`.
+#
+# Bind is 127.0.0.1 ONLY — never 0.0.0.0. The dev DB is local-only by
+# design (no LAN exposure). Production runs on Cloudways and is managed
+# separately; this compose file is dev-only.
+#
+# See docs/local-dev.md "Database setup" for the full guide.
+# =====================================================================
+
+services:
+  mysql:
+    image: mysql:8.4.9
+    container_name: client-portal-mysql
+    restart: unless-stopped
+    ports:
+      # Bind to loopback only — local-by-default, no LAN exposure.
+      - '127.0.0.1:3308:3306'
+    environment:
+      MYSQL_ROOT_PASSWORD: client_root_dev
+      MYSQL_DATABASE: client_dev
+      MYSQL_USER: client
+      MYSQL_PASSWORD: client
+    volumes:
+      - client_portal_mysql_data:/var/lib/mysql
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      # Allow the unprivileged `client` user to CREATE TRIGGER / CREATE
+      # FUNCTION while binlog is on. Without this, the first migration
+      # to define a trigger (0003 / 0005 / 0009) fails on a fresh
+      # container with "You do not have the SUPER privilege and binary
+      # logging is enabled". Set as a server-startup flag so it
+      # survives container restart and matches the behavior of the
+      # Cloudways prod MySQL where the same flag is on.
+      - --log-bin-trust-function-creators=1
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '-u', 'root', '-pclient_root_dev']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  client_portal_mysql_data:
+    name: client_portal_mysql_data

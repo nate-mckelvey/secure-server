@@ -1,0 +1,37 @@
+name: Deploy Staging
+
+# =====================================================================
+# DEFERRED — staging app not yet provisioned on Cloudways.
+#
+# When staging is provisioned (if ever needed for Client):
+#   1. Provision a Cloudways app `client-staging` (separate from prod)
+#   2. Add secrets: STAGING_SSH_HOST, STAGING_SSH_KEY, STAGING_APP_PATH,
+#      STAGING_DATABASE_URL, STAGING_HEALTH_URL
+#   3. Replace this stub with the production workflow shape, swapping
+#      CLOUDWAYS_* secrets for STAGING_* equivalents
+#   4. Remove the gate step below
+#
+# Until then, this workflow only runs on manual dispatch and exits with
+# a clear message — preventing accidental "where did my deploy go?"
+# moments.
+# =====================================================================
+
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Staging deploy is deferred
+    runs-on: ubuntu-22.04
+    timeout-minutes: 1
+    steps:
+      - name: Fail with explanation
+        run: |
+          echo "::error::Staging app is not yet provisioned. See the comment block at the top of .github/workflows/deploy-staging.yml for the unblock checklist."
+          exit 1

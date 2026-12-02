@@ -1,0 +1,68 @@
+# =====================================================================
+# Reverse proxy from Cloudways' Apache to the Next.js standalone server
+# running under PM2 on localhost:3000 (process name: client-web).
+#
+# Cloudways Hybrid Stack (set via Application Settings → WebStack)
+# routes non-PHP requests through Apache so .htaccess is honored.
+#
+# Note: ProxyPreserveHost / ProxyPassReverse are NOT allowed in
+# .htaccess on Cloudways (vhost-context only). We compensate by
+# setting X-Forwarded-* headers via mod_headers so Next.js can
+# resolve the original host/proto.
+# =====================================================================
+
+# S166 Path CQ root-cause fix — disable Apache mod_dir DirectoryIndex lookup.
+#
+# Cloudways' Apache ships with the Debian default DirectoryIndex (set in
+# /etc/apache2/mods-available/dir.conf):
+#   DirectoryIndex index.html index.cgi index.pl index.php index.xhtml index.htm
+#
+# When the bare `/` request arrives, mod_dir runs BEFORE mod_rewrite and does
+# an internal subrequest for each candidate (index.html, …, index.php, …).
+# Each subrequest hits the catch-all RewriteRule below, which proxies
+# `http://127.0.0.1:3000/index.<ext>` to Node. Next.js has no handler for any
+# `/index.<ext>` route, so it returns _not-found.html — even though
+# app/page.tsx exists for `/` and routes-manifest registers it. The full
+# proxy chain (Apache 8080 → Node 3000) then returns 404 for `/`, while
+# `curl http://localhost:3000/` direct (bypassing mod_dir) returns 200.
+#
+# Verified at S166: `curl http://localhost:3000/index.php` direct returns a
+# byte-identical response to `curl http://127.0.0.1:8080/` via Apache
+# (same ETag, Content-Length, Sentry transaction `GET /_not-found`).
+#
+# `DirectoryIndex disabled` tells mod_dir to skip directory-index resolution
+# entirely. The bare `/` request then flows through the catch-all RewriteRule
+# below with $1="", target=http://127.0.0.1:3000/, and Next.js renders
+# app/page.tsx as expected.
+#
+# This also retroactively explains why the four S165 hotfix iterations
+# (#212-#214) didn't stick: Next.js ISR regenerates _not-found.html on the
+# next 404 request, so deleting it post-build only delays the bug by one
+# request. The root cause was always Apache mod_dir, not Next.js standalone.
+DirectoryIndex disabled
+
+RewriteEngine On
+
+# Don't proxy the well-known ACME challenge path (Let's Encrypt renewals)
+RewriteRule ^\.well-known/.* - [L]
+
+# Forward everything else to the Node app
+RewriteRule ^(.*)$ http://127.0.0.1:3000/$1 [P,L]
+
+# Tell Next.js the original request scheme + host (Apache won't preserve
+# Host without ProxyPreserveHost, but X-Forwarded-* headers work).
+#
+# X-Forwarded-Host: do NOT set it here. On this server mod_proxy_http
+# APPENDS its own X-Forwarded-Host (the original client Host) after
+# RequestHeader runs, so an explicit `set` yields two values comma-joined
+# ("host, host") which crashes Auth.js v5 middleware with ERR_INVALID_URL
+# (hit live on a real deploy). Instead: `unset`
+# strips the copy Cloudways' front nginx adds, and mod_proxy_http then
+# contributes exactly ONE correct value. X-Forwarded-Proto is different —
+# mod_proxy_http never adds it — so unset-then-set is safe and required
+# (Apache sits behind the TLS-terminating edge on plain HTTP).
+<IfModule mod_headers.c>
+    RequestHeader unset X-Forwarded-Proto
+    RequestHeader unset X-Forwarded-Host
+    RequestHeader set X-Forwarded-Proto "https"
+</IfModule>
