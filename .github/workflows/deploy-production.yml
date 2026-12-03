@@ -82,7 +82,7 @@ jobs:
       provisioned: ${{ steps.gate.outputs.provisioned }}
       domain: ${{ steps.client-config.outputs.domain }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - id: client-config
         name: Read client domain from client.config.json
@@ -136,7 +136,7 @@ jobs:
       # then check `env.X_PRESENT == 'yes'`.
       SENTRY_AUTH_TOKEN_PRESENT: ${{ secrets.SENTRY_AUTH_TOKEN && 'yes' || 'no' }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.preflight.outputs.sha }}
           # Full history so Sentry CLI's "tag release" step can resolve the
