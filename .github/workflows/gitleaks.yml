@@ -39,7 +39,7 @@ jobs:
           # the whole repo — fetch-depth: 0 is required for that.
           fetch-depth: 0
 
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # GITLEAKS_LICENSE intentionally unset — see header comment.
