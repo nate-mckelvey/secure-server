@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@auth/drizzle-adapter": "^1.11.2",
+    "@auth/drizzle-adapter": "^1.11.3",
     "@client/db": "workspace:*",
     "@client/scheduler-jobs": "workspace:*",
     "@client/shared": "workspace:*",
