@@ -13,7 +13,7 @@
     "@client/db": "workspace:*",
     "@client/scheduler-jobs": "workspace:*",
     "@client/shared": "workspace:*",
-    "dotenv": "^16.4.5",
+    "dotenv": "^18.0.10",
     "node-cron": "^3.0.3",
     "tsx": "^4.16.0"
   },
