@@ -15,7 +15,7 @@
     "@client/shared": "workspace:*",
     "@client/ui": "workspace:*",
     "@client/workflows": "workspace:*",
-    "@sentry/nextjs": "^10.55.0",
+    "@sentry/nextjs": "^11.20.0",
     "@simplewebauthn/browser": "^13.2.0",
     "@simplewebauthn/server": "^13.3.0",
     "bullmq": "^5.12.0",
