@@ -15,7 +15,7 @@
     "@client/shared": "workspace:*",
     "dotenv": "^16.4.5",
     "node-cron": "^3.0.3",
-    "tsx": "^4.16.0"
+    "tsx": "^4.23.15"
   },
   "devDependencies": {
     "@types/node-cron": "^3.0.11"
