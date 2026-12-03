@@ -14,7 +14,7 @@
     "@client/scheduler-jobs": "workspace:*",
     "@client/shared": "workspace:*",
     "dotenv": "^16.4.5",
-    "node-cron": "^3.0.3",
+    "node-cron": "^4.6.0",
     "tsx": "^4.16.0"
   },
   "devDependencies": {
