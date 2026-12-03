@@ -15,12 +15,12 @@
   "dependencies": {
     "@client/shared": "workspace:*",
     "dotenv": "^16.4.5",
-    "drizzle-orm": "^0.33.0",
-    "mysql2": "^3.11.0",
+    "drizzle-orm": "^0.45.4",
+    "mysql2": "^3.25.0",
     "tsx": "^4.16.0"
   },
   "devDependencies": {
-    "drizzle-kit": "^0.24.0",
+    "drizzle-kit": "^0.31.11",
     "glob": "^11.0.0"
   }
 }
